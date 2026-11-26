@@ -41,7 +41,7 @@ void test01(ull esize, int counts) {
 
     clock_t start2 = clock();
     for (ull u = 0; u < counts; u++) elements[u] = (void*)malloc(esize);
-    for (ull w = 0; w < counts; w++) elements[u] = free(elements[w]);
+    for (ull w = 0; w < counts; w++) free(elements[w]);
     clock_t end2 = clock();
 
     cout << "Memory Pool costs: " << static_cast<double>(end - start) / CLOCKS_PER_SEC << " seconds" << endl;
