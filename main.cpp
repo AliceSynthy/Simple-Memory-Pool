@@ -1,68 +1,49 @@
 #include "memory_pool.h"
-#include <iostream>
+
 #include <cstring>
-#include <cstdlib>
-using namespace std;
+#include <iostream>
+#include <vector>
 
-int main(void)
-{
-    //printf("=== 内存池 Demo ===\n\n");
-
-    /* 1. 初始化 */
-    MemPool *pool = pool_init();
+int main() {
+    // Small blocks make both kinds of expansion visible in a short demo.
+    const std::size_t blockSize = 256;
+    std::vector<void*> elements(64);
+    MemPool* pool = pool_init(ELEMSIZE, blockSize);
     if (!pool) {
-        cerr << "内存池初始化失败" << endl;
+        std::cerr << "内存池初始化失败\n";
         return 1;
     }
-    cout << "内存池创建成功" << endl;
-    cout << "       块大小: " << BLOCK_SIZE << " bytes, 元素大小: " << ELEMENT_SIZE << " bytes" << endl;
-    cout << "       每块可容纳元素数: " << pool->blocks[0]->capacity << endl;
-    cout << "       预分配块数: " << pool->block_count << endl << endl;
 
-    /* 2. 分配几个元素 */
-    cout << "[malloc] 分配 3 个元素..." << endl;
-    void *e1 = pool_malloc(pool);
-    void *e2 = pool_malloc(pool);
-    void *e3 = pool_malloc(pool);
+    std::cout << "每块可容纳 " << pool->blocks[0]->capacity << " 个元素\n";
+    std::cout << "初始块数 " << pool->usedblock << "，块数组容量 " << pool->blockcap << '\n';
 
-    strcpy((char *)e1, "Hello");
-    strcpy((char *)e2, "Memory");
-    strcpy((char *)e3, "Pool!");
-
-    cout << "  e1 = " << (char *)e1 << endl;
-    cout << "  e2 = " << (char *)e2 << endl;
-    cout << "  e3 = " << (char *)e3 << endl;
-    cout << "  当前块数: " << pool->block_count << endl << endl;
-
-    /* 3. 释放 e2，验证空闲链表复用 */
-    cout << "[free] 释放 e2..." << endl;
-    pool_free(pool, e2);
-    cout << "  空闲链表头: " << (void *)pool->free_list << endl << endl;
-
-    cout << "[malloc] 再次分配 → 应从空闲链表取..." << endl;
-    void *e4 = pool_malloc(pool);
-    strcpy((char *)e4, "Reuse!");
-    cout << "  e4 = " << (char *)e4 << "  (地址 == e2? " << ((e4 == e2) ? "YES" : "NO") << ")" << endl << endl;
-
-    /* 4. 批量分配，触发新块分配 */
-    cout << "[malloc] 批量分配 120000 个元素（触发新块 & 扩容）..." << endl;
-    size_t batch = 120000;
-    void **ptrs = (void **)malloc(sizeof(void *) * batch);
-    for (size_t i = 0; i < batch; i++) {
-        ptrs[i] = pool_malloc(pool);
+    for (void*& element : elements) {
+        element = pool_malloc(pool);
+        if (!element) {
+            std::cerr << "分配失败\n";
+            pool_destroy(pool);
+            return 1;
+        }
     }
-    cout << "  当前块数: " << pool->block_count << " (块数组容量: " << pool->block_cap << ")" << endl;
+    std::cout << "批量分配后块数 " << pool->usedblock
+              << "，块数组容量 " << pool->blockcap << '\n';
 
-    /* 5. 释放全部 */
-    for (size_t i = 0; i < batch; i++) {
-        pool_free(pool, ptrs[i]);
+    void* first = elements.front();
+    pool_free(pool, first);
+    elements.front() = pool_malloc(pool);
+    if (elements.front() != first) {
+        std::cerr << "空闲地址复用失败\n";
+        pool_destroy(pool);
+        return 1;
     }
-    free(ptrs);
 
-    /* 6. 销毁内存池 */
-    cout << "\n[destroy] 销毁内存池..." << endl;
+    auto* message = static_cast<char*>(elements.front());
+    const char sample[] = "Hello, memory pool!";
+    std::memcpy(message, sample, sizeof(sample));
+    std::cout << "复用成功，写入内容为 " << message << '\n';
+
+    for (void* element : elements) {
+        pool_free(pool, element);
+    }
     pool_destroy(pool);
-    cout << "  内存池已销毁。" << endl;
-
-    return 0;
 }
